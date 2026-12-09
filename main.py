@@ -6,21 +6,19 @@ from pathlib import Path
 import threading
 import json
 import requests
+import re
+import subprocess
+import time
+from datetime import datetime
+from filelock import FileLock
 from ollama_api import ollama_warmup, streaming_response, nyx_response, messages
 from tts import tts_warmup, tts_worker
-from pathlib import Path
-import re
 from animation import text_animation
 import shared
-import time
 import stt
 import core.dispatcher
 from core.PromptManager import PromptManager
-from resources.resource_manager import Timer, ResourceManager
-import subprocess
-from datetime import datetime
-import json
-from filelock import FileLock
+from resources.resource_manager import ResourceManager, Timer
 
 ###########################
 
@@ -134,7 +132,7 @@ def clear_screen():
 
 ##########################
 
-def resource_manager():
+def resource_manager_loop():
 
     resource_manager = ResourceManager()
     timer = Timer()
@@ -145,30 +143,36 @@ def resource_manager():
             while True:
                 if not resource_manager.res_state():
                     timer.cancel()
-            time.sleep(1)
+                time.sleep(1)
 
-    cancel_timer = threading.Thread(target=res_timer_cancel)
+    cancel_timer = threading.Thread(target=res_timer_cancel, daemon=True)
 
     cancel_timer.start()
     while True:
         if resource_manager.res_state():
-            with lock:
-                
-                with open(parent / "corows = cursor.fetchall()nfig.json", "r") as f:
-                    dict_data = json.load(f)
-                
-                timer.start(5)
-                data["llm_active"] = False
-                with open(json_path, "w") as f:
-                    json.dump(dict_data, f, indent=4)
+            if timer.start(5) and resource_manager.res_state():
+
+                with lock:
+                    with open(json_path, "r") as f:
+                        dict_data = json.load(f)
+
+                    dict_data["llm_active"] = False
+                    resource_manager._write(dict_data)
 
                 prompt = PromptManager()
-                trigger = "Resources have crossed the threshold values. Follow your instructions. You don't have to give troubleshoot etc. Just reply like Nyx, in that personality, that resources have crossed threshold values etc."
-                auto_trigger(prompt.res_pressure_context(), trigger)
+                trigger = "[EVENT] Res_Pressure_High"
+
+                try:
+                    auto_trigger(prompt.res_pressure_context(), trigger)
+                except Exception as e:
+                    print("Goodbye line failed:", e)
+
                 subprocess.run(["notify-send", "[NYX]", "Sleeping..."])
                 subprocess.run(["paplay", sound_path4])
                 subprocess.run(["ollama", "stop", shared.model])
                 subprocess.run(["systemctl", "--user", "stop", "Nyx.service"])
+
+                return
 
         time.sleep(1)
 ##########################
@@ -221,7 +225,7 @@ uds_thread = threading.Thread(
         )
 
 res_manager_thread = threading.Thread(
-        target=resource_manager,
+        target=resource_manager_loop,
         daemon=True
         )
 

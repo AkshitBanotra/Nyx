@@ -41,22 +41,26 @@ LONG_MAX_SILENCE = 313
 buffer = []
 is_speaking = False
 silence = 0
+stt_busy = False
 
 def callback(indata, frames, time, status):
 
     global buffer
     global silence
     global is_speaking
+    global stt_busy
 
     if not shared.llm_listen:
         return
 
-    if shared.tts_playing:
+    if shared.tts_playing or shared.llm_busy or stt_busy:
+        if is_speaking or len(buffer) > 0:
+            buffer.clear()
+            silence = 0
+            is_speaking = False
+            model_vad.reset_states()
         return
-
-    if shared.llm_busy:
-        return
-
+    
     if status:
         print(status)
 
@@ -90,6 +94,7 @@ def callback(indata, frames, time, status):
                         # print("Speech ended")
                         audio = np.concatenate(buffer)
                         audio = audio.copy()
+                        stt_busy = True
                         stt_queue.put(audio)
                         buffer.clear()
                         silence = 0
@@ -97,23 +102,34 @@ def callback(indata, frames, time, status):
 
 def stt_worker():
 
+    global stt_busy
+
     while True:
         audio = stt_queue.get()
-        segments, info = model.transcribe(
-            audio,
-            language="en",
-            condition_on_previous_text=False,
-            hotwords="Nyx",
-            beam_size=1,
+        
+        try:
+            segments, info = model.transcribe(
+                audio,
+                language="en",
+                condition_on_previous_text=False,
+                hotwords="Nyx",
+                beam_size=1,
             )
 
-        text = ""
-        for segment in segments:
-            text += segment.text
+            text = ""
+            for segment in segments:
+                text += segment.text
 
-        text = text.strip()
-        if len(text) > 0:
-            speech_queue.put(text)
+            text = text.strip()
+            if len(text) > 0:
+                shared.llm_busy = True
+                speech_queue.put(text)
+        
+        except Exception as e:
+            print("STT error:", e)
+
+        finally:
+            stt_busy = False
 
 def stt_start():
 

@@ -24,25 +24,33 @@ def res_timer_cancel():
     while True:
         if resource_manager.res_state():
             timer.cancel()
-    time.sleep(1)
+        time.sleep(1)
 
-cancel_timer = threading.Thread(target=res_timer_cancel)
+cancel_timer = threading.Thread(target=res_timer_cancel, daemon=True)
 
 cancel_timer.start()
 
-while True:
-    if not resource_manager.res_state():
+def nyx_running():
 
-        with lock:            
+    out = subprocess.run(
+            ["systemctl", "--user", "is-active", "Nyx.service"],
+            capture_output=True, text=True
+    ).stdout.strip()
+
+    return out in ("active", "activating")
+
+while True:
+    if resource_manager.res_calm():
+
+        with lock:
             with open(parent / "config.json", "r") as f:
                 data = json.load(f)
-   
-            if not data["llm_active"]:
-                timer.start(10)
-                #wake = True
+
+        if not data["llm_active"] and not nyx_running():
+            if timer.start(10) and resource_manager.res_calm():
                 print("Resources are low now!")
                 subprocess.run(["notify-send", "[NYX]", "Waking up..."])
                 subprocess.run(["paplay", sound_path])
                 subprocess.run(["systemctl", "--user", "start", "Nyx.service"])
-                
+
     time.sleep(1)
