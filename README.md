@@ -198,28 +198,19 @@ This allows Nyx to respond using actual system metrics instead of relying on the
 
 ## Resource Lifecycle Management
 
-**Status: Currently under development**
+**Status: Implemented**
 
-The resource lifecycle manager is the current focus of development.
+Nyx now has a resource lifecycle management system that dynamically manages its execution based on system resource availability.
 
-The idea is to make Nyx aware of its own resource consumption and capable of managing its execution lifecycle according to system resource availability.
+The system monitors resource utilization and detects sustained resource pressure. When resource usage gets too high, Nyx automatically informs the user through voice output, displays a desktop notification, and stops its main services to free up resources.
 
-The intended functionality includes:
+A lightweight wake-up daemon continues running independently and monitors resource availability while Nyx is suspended.
 
-- Monitoring system resource utilization.
-- Detecting sustained resource pressure.
-- Unloading locally running models when resource usage crosses configured thresholds.
-- Stopping unnecessary background services.
-- Notifying the user before entering a suspended state.
-- Restarting services and reloading models when sufficient resources become available again.
+When resource utilization remains low for 10 seconds of observation, the daemon automatically restarts Nyx's services.
 
-For example, when a resource-intensive application such as a game is started, Nyx should be able to detect sustained resource pressure, notify the user, and release its own resources by unloading models and stopping its services.
-
-When resource utilization remains low for a specified period, it should be able to resume its services.
+This allows Nyx to dynamically suspend itself when resource-intensive applications are running and resume once sufficient resources become available again, without requiring manual intervention.
 
 The goal is to make Nyx a resource-aware background system rather than another application continuously competing for system resources.
-
-This subsystem is still being developed and is not yet considered stable.
 
 ## Technology Stack
 
